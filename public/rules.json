@@ -44,5 +44,38 @@
                 "media", "websocket", "webtransport", "webbundle", "other"
             ]
         }
+    },
+    {
+        "id": 4,
+        "priority": 1,
+        "action": {
+            "type": "block"
+        },
+        "condition": {
+            "requestDomains": ["google-analytics.com"],
+            "resourceTypes": ["script"]
+        }
+    },
+    {
+        "id": 5,
+        "priority": 1,
+        "action": {
+            "type": "block"
+        },
+        "condition": {
+            "urlFilter": "||googletagmanager.com/gtag/js^",
+            "resourceTypes": ["script"]
+        }
+    },
+    {
+        "id": 6,
+        "priority": 1,
+        "action": {
+            "type": "block"
+        },
+        "condition": {
+            "urlFilter": "||stats.g.doubleclick.net/dc.js^",
+            "resourceTypes": ["script"]
+        }
     }
 ]
