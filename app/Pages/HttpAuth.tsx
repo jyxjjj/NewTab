@@ -79,7 +79,10 @@ export default function HttpAuth() {
                         <ChangeThemeButton aria-label='切换主题' />
                     </Stack>
                     <Typography variant='body2'>
-                        请输入完整主机名（可带端口）或 HTTPS 网址。未指定协议时使用 HTTPS，未指定端口时使用默认端口（HTTPS 为 443）；网址按协议、主机、端口及路径范围匹配，指定的查询参数须完全一致。多条配置匹配时使用最后一条。
+                        请输入完整主机名（可带端口）或 HTTPS 网址。<br />
+                        仅支持 HTTPS，未指定端口时使用默认端口443。<br />
+                        网址按协议、主机、端口及路径范围匹配，指定的查询参数须完全一致。<br />
+                        多条配置匹配时使用最后一条。
                     </Typography>
                     <FormControlLabel
                         control={<Checkbox checked={showPasswords} onChange={event => setShowPasswords(event.target.checked)} />}
