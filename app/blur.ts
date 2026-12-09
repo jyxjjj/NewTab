@@ -27,7 +27,7 @@ export default function blurElements() {
         display: none;
     `;
     const hint = document.createElement('div');
-    hint.textContent = 'B 模糊 · U 恢复 · Q 退出';
+    hint.textContent = 'B 模糊 / 恢复 · Esc 退出';
     hint.style.cssText = `
         position: fixed;
         top: 16px;
@@ -67,11 +67,11 @@ export default function blurElements() {
     }, options);
     document.addEventListener('keydown', event => {
         const key = event.key.toLowerCase();
-        if (key === 'q') {
+        if (key === 'escape') {
             exit();
-        } else if (hovered && (key === 'b' || key === 'u')) {
+        } else if (hovered && key === 'b') {
             event.preventDefault();
-            hovered.classList.toggle('newtab-blurred', key === 'b');
+            hovered.classList.toggle('newtab-blurred');
         }
     }, options);
     document.addEventListener('newtab-blur-exit', exit, options);
