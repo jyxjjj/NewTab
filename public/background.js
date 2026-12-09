@@ -99,14 +99,13 @@ chrome.webRequest.onErrorOccurred.addListener(function (details) {
 // #endregion
 
 // #region JSON View
-chrome.webRequest.onCompleted.addListener(function (details) {
-    const contentType = details.responseHeaders?.find(header => header.name.toLowerCase() === 'content-type')?.value ?? '';
-    if (!/^(application\/(?:[\w.-]+\+)?json|text\/json)(?:\s*;|$)/i.test(contentType)) {
+chrome.webNavigation.onCompleted.addListener(function (details) {
+    if (details.frameId !== 0) {
         return;
     }
 
     chrome.scripting.executeScript({
-        target: { tabId: details.tabId, frameIds: [details.frameId] },
+        target: { tabId: details.tabId, documentIds: [details.documentId] },
         world: 'ISOLATED',
         func: async function () {
             if (!/^(application\/(?:[\w.-]+\+)?json|text\/json)$/i.test(document.contentType)) {
@@ -135,7 +134,6 @@ chrome.webRequest.onCompleted.addListener(function (details) {
         },
     });
 }, {
-    urls: ["https://*/*"],
-    types: ["main_frame"]
-}, ["responseHeaders"]);
+    url: [{ schemes: ['https'] }]
+});
 // #endregion
