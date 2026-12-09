@@ -21,8 +21,8 @@ export default function Popup() {
     return (
         <Stack spacing={2} sx={{ p: 2 }}>
             <Button variant='contained' onClick={handleOpenHttpAuth}>HTTP Auth</Button>
-            <Button variant='outlined' disabled>JSON View</Button>
-            <Button variant='outlined' onClick={handleBlurClick}>Blur Elements</Button>
+            <Button variant='contained' disabled>JSON View</Button>
+            <Button variant='contained' onClick={handleBlurClick}>Blur Elements</Button>
         </Stack>
     );
 }
