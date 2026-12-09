@@ -6,7 +6,7 @@ This project is solely intended to address the “Remove Doodle” and “Not En
 
 ```zsh
 cp public/manifest.example.json public/manifest.json
-vim public/manifest.json # Modify according to your needs
+vim public/manifest.json # Optional: add JumpServer watermark removal
 npm i
 npm run build
 ```
@@ -33,13 +33,33 @@ Portions of the Bilibili scripts and the cache implementation are adapted from M
 
 ## Feature
 
+### Privacy
+
+- Opt out of Google Analytics and block its tracking scripts
+
+- Block WebRTC connections and disable non-proxied UDP on matching sites
+
+### HTTP Auth
+
+- Manage HTTPS Basic authentication credentials from the extension popup
+
+### JSON View
+
+- Automatically display HTTPS JSON pages in the viewer
+
+- Provide tree, chart and editor modes, with JSON formatting, syntax highlighting, line numbers and byte counts
+
+### Blur Elements
+
+- Start from the extension popup, hover over an element and press B to toggle blur, or Esc to exit selection
+
+- Click Blur Elements again to restore all blurred elements
+
 ### Bilibili
 
 - Remove the grey effect of the entire site when the uncle Chen is dead.
 
 - Remove uncle Chen's Tears when Blocking Ads.
-
-- Remove WebRTC (Testing) (Preventing uncle Chen from refusing to pay for the coffin for himself and his parents).
 
 - Remove P2P (Testing).
 
@@ -51,4 +71,4 @@ Portions of the Bilibili scripts and the cache implementation are adapted from M
 
 ### JumpServer Watermark Removal
 
-Removes watermarks JumpServer. You need to set the domain name in `manifest.json` according to your actual situation.
+To enable JumpServer watermark removal, add a `content_scripts` entry for `jumpserver.js` to `public/manifest.json`, with `matches` restricted to your JumpServer domain and `run_at` set to `document_idle`.
