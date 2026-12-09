@@ -19,6 +19,7 @@ export default defineConfig({
                 './app/newtab.html',
                 './app/popup.html',
                 './app/auth.html',
+                './app/json.html',
             ],
             output: {
                 hashCharacters: 'hex',

@@ -97,3 +97,45 @@ chrome.webRequest.onErrorOccurred.addListener(function (details) {
 });
 
 // #endregion
+
+// #region JSON View
+chrome.webRequest.onCompleted.addListener(function (details) {
+    const contentType = details.responseHeaders?.find(header => header.name.toLowerCase() === 'content-type')?.value ?? '';
+    if (!/^(application\/(?:[\w.-]+\+)?json|text\/json)(?:\s*;|$)/i.test(contentType)) {
+        return;
+    }
+
+    chrome.scripting.executeScript({
+        target: { tabId: details.tabId, frameIds: [details.frameId] },
+        world: 'ISOLATED',
+        func: async function () {
+            if (!/^(application\/(?:[\w.-]+\+)?json|text\/json)$/i.test(document.contentType)) {
+                return;
+            }
+
+            const text = document.body.textContent;
+            try {
+                JSON.parse(text);
+            } catch {
+                return;
+            }
+
+            const pageUrl = chrome.runtime.getURL('json.html');
+            const html = await fetch(pageUrl).then(response => response.text());
+            const page = new DOMParser().parseFromString(html, 'text/html');
+            for (const link of page.querySelectorAll('link[rel="stylesheet"]')) {
+                const url = new URL(link.getAttribute('href'), pageUrl).href;
+                const css = await fetch(url).then(response => response.text());
+                const style = document.createElement('style');
+                style.textContent = css;
+                document.head.appendChild(style);
+            }
+            const script = page.querySelector('script[type="module"][src]');
+            await import(new URL(script.getAttribute('src'), pageUrl).href);
+        },
+    });
+}, {
+    urls: ["https://*/*"],
+    types: ["main_frame"]
+}, ["responseHeaders"]);
+// #endregion

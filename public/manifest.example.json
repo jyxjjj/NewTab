@@ -35,6 +35,16 @@
     "chrome_url_overrides": {
         "newtab": "newtab.html"
     },
+    "web_accessible_resources": [
+        {
+            "resources": [
+                "json.html",
+                "newtab/*.js",
+                "newtab/*.css"
+            ],
+            "matches": ["https://*/*"]
+        }
+    ],
     "content_scripts": [
         {
             "matches": [

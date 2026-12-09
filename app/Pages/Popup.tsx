@@ -8,6 +8,11 @@ export default function Popup() {
         window.close();
     }
 
+    function handleOpenJsonViewer() {
+        chrome.tabs.create({ url: chrome.runtime.getURL('json.html') });
+        window.close();
+    }
+
     async function handleBlurClick() {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         await chrome.scripting.executeScript({
@@ -21,7 +26,7 @@ export default function Popup() {
     return (
         <Stack spacing={2} sx={{ p: 2 }}>
             <Button variant='contained' onClick={handleOpenHttpAuth}>HTTP Auth</Button>
-            <Button variant='contained' disabled>JSON View</Button>
+            <Button variant='contained' onClick={handleOpenJsonViewer}>JSON View</Button>
             <Button variant='contained' onClick={handleBlurClick}>Blur Elements</Button>
         </Stack>
     );

@@ -25,3 +25,155 @@ html.dark>body {
     background-position: center;
     backdrop-filter: brightness(0.6) blur(32px);
 }
+
+.json-viewer {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    font-size: 14px;
+}
+
+.json-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.json-editor-content {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border-block: 1px solid #333;
+}
+
+.json-lines, .json-highlight, .json-input textarea {
+    margin: 0;
+    padding: 16px;
+    font: inherit;
+    font-variant-ligatures: none;
+    line-height: 24px;
+    tab-size: 4;
+}
+
+.json-lines {
+    flex-shrink: 0;
+    overflow: hidden;
+    color: #888;
+    text-align: right;
+    background: #181818;
+    user-select: none;
+}
+
+.json-input {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+}
+
+.json-highlight, .json-input textarea {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    white-space: pre;
+}
+
+.json-highlight {
+    overflow: hidden;
+    pointer-events: none;
+}
+
+.json-input textarea {
+    resize: none;
+    border: 0;
+    outline: none;
+    color: transparent;
+    caret-color: #fff;
+    background: transparent;
+}
+
+.json-input textarea::selection {
+    background: #264f78;
+    color: transparent;
+}
+
+.json-tree, .json-chart {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 16px 24px;
+    line-height: 26px;
+}
+
+.json-node > .json-children {
+    margin-left: 20px;
+    padding-left: 16px;
+    border-left: 1px solid #444;
+}
+
+.json-viewer summary {
+    cursor: pointer;
+    white-space: pre;
+    user-select: text;
+}
+
+.json-value {
+    white-space: pre;
+}
+
+.json-key { color: #9cdcfe; }
+.json-string { color: #ce9178; }
+.json-number { color: #b5cea8; }
+.json-boolean, .json-null { color: #569cd6; }
+.json-count { color: #888; }
+
+.json-branch {
+    display: flex;
+    align-items: center;
+}
+
+.json-chart-label, .json-chart .json-value {
+    position: relative;
+    width: max-content;
+    margin-block: 8px;
+    padding: 8px 12px;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: #1e1e1e;
+}
+
+.json-branch > .json-chart-label::after {
+    position: absolute;
+    top: 50%;
+    right: -32px;
+    width: 32px;
+    border-top: 1px solid #555;
+    content: '';
+}
+
+.json-branch > .json-children {
+    margin-left: 32px;
+    padding-left: 32px;
+    border-left: 1px solid #555;
+}
+
+.json-branch > .json-children > * {
+    position: relative;
+}
+
+.json-branch > .json-children > *::before {
+    position: absolute;
+    top: 50%;
+    left: -32px;
+    width: 32px;
+    border-top: 1px solid #555;
+    content: '';
+}
+
+.json-bytes {
+    padding: 8px 16px;
+    color: #aaa;
+    text-align: right;
+    border-top: 1px solid #333;
+}
