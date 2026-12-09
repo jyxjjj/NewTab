@@ -37,6 +37,18 @@ export default function HttpAuth() {
         });
     }, []);
 
+    function addCredential() {
+        setCredentials(items => [
+            ...items,
+            {
+                id: crypto.randomUUID(),
+                url: '',
+                login: '',
+                password: '',
+            },
+        ]);
+    }
+
     function save(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = event.currentTarget;
@@ -85,11 +97,19 @@ export default function HttpAuth() {
                         多条配置匹配时使用最后一条。
                     </Typography>
                     <FormControlLabel
-                        control={<Checkbox checked={showPasswords} onChange={event => setShowPasswords(event.target.checked)} />}
+                        control={
+                            <Checkbox checked={showPasswords} onChange={event => setShowPasswords(event.target.checked)} />
+                        }
                         label='显示密码'
                     />
                     {credentials.map(item => (
-                        <Stack key={item.id} className='credential-row' direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
+                        <Stack
+                            key={item.id}
+                            className='credential-row'
+                            direction={{ xs: 'column', sm: 'row' }}
+                            spacing={2}
+                            sx={{ alignItems: { sm: 'center' } }}
+                        >
                             <TextField
                                 required
                                 fullWidth
@@ -100,13 +120,16 @@ export default function HttpAuth() {
                             />
                             <TextField required fullWidth name='login' label='账号' defaultValue={item.login} />
                             <TextField required fullWidth name='pass' label='密码' type={showPasswords ? 'text' : 'password'} defaultValue={item.password} />
-                            <IconButton aria-label='删除凭据' onClick={() => setCredentials(items => items.filter(row => row.id !== item.id))}>
+                            <IconButton
+                                aria-label='删除凭据'
+                                onClick={() => setCredentials(items => items.filter(row => row.id !== item.id))}
+                            >
                                 <DeleteIcon />
                             </IconButton>
                         </Stack>
                     ))}
                     <Box sx={{ display: 'flex', gap: 2 }}>
-                        <Button startIcon={<AddIcon />} onClick={() => setCredentials(items => [...items, { id: crypto.randomUUID(), url: '', login: '', password: '' }])}>
+                        <Button startIcon={<AddIcon />} onClick={addCredential}>
                             添加凭据
                         </Button>
                         <Button type='submit' variant='contained'>保存</Button>

@@ -13,7 +13,12 @@ import Home from './Pages/Home';
 import HttpAuth from './Pages/HttpAuth';
 import Popup from './Pages/Popup';
 
-const Page = window.location.pathname === '/popup.html' ? Popup : window.location.pathname === '/options.html' ? HttpAuth : Home;
+let Page = Home;
+if (window.location.pathname === '/popup.html') {
+    Page = Popup;
+} else if (window.location.pathname === '/options.html') {
+    Page = HttpAuth;
+}
 
 createRoot(document.querySelector('root')!)
     .render(

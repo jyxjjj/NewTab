@@ -10,7 +10,9 @@
         "privacy",
         "notifications",
         "webRequest",
-        "webRequestAuthProvider"
+        "webRequestAuthProvider",
+        "activeTab",
+        "scripting"
     ],
     "background": {
         "service_worker": "background.js"
