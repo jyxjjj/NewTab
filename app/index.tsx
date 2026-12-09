@@ -10,6 +10,10 @@ import theme from './theme';
 import './global.css';
 
 import Home from './Pages/Home';
+import HttpAuth from './Pages/HttpAuth';
+import Popup from './Pages/Popup';
+
+const Page = window.location.pathname === '/popup.html' ? Popup : window.location.pathname === '/options.html' ? HttpAuth : Home;
 
 createRoot(document.querySelector('root')!)
     .render(
@@ -22,7 +26,7 @@ createRoot(document.querySelector('root')!)
                 noSsr
             >
                 <CssBaseline enableColorScheme />
-                <Home />
+                <Page />
             </ThemeProvider>
         </React.StrictMode>
     );

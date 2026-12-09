@@ -7,10 +7,16 @@
         "storage",
         "unlimitedStorage",
         "declarativeNetRequest",
-        "privacy"
+        "privacy",
+        "notifications",
+        "webRequest",
+        "webRequestAuthProvider"
     ],
     "background": {
         "service_worker": "background.js"
+    },
+    "action": {
+        "default_popup": "popup.html"
     },
     "declarative_net_request": {
         "rule_resources": [
@@ -22,8 +28,7 @@
         ]
     },
     "host_permissions": [
-        "https://www.google.com/complete/search",
-        "https://www.baidu.com/sugrec"
+        "https://*/*"
     ],
     "chrome_url_overrides": {
         "newtab": "newtab.html"

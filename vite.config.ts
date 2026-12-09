@@ -15,7 +15,11 @@ export default defineConfig({
         emptyOutDir: true,
         reportCompressedSize: true,
         rolldownOptions: {
-            input: ['./app/newtab.html'],
+            input: [
+                './app/newtab.html',
+                './app/options.html',
+                './app/popup.html',
+            ],
             output: {
                 hashCharacters: 'hex',
                 entryFileNames: 'newtab/[name].[hash].js',
