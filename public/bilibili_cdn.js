@@ -146,8 +146,7 @@
 
     function replaceP2PUrl(value) {
         const href = String(value);
-        if (href.startsWith('data:') || href.startsWith('blob:') ||
-            ['bilibili.com', 'hdslb.com', 'bvc.bilivideo.com', 'bvc-drm.bilivideo.com'].some(host => href.includes(host))) return value;
+        if (href.startsWith('data:') || href.startsWith('blob:') || ['bilibili.com', 'hdslb.com', 'bvc.bilivideo.com', 'bvc-drm.bilivideo.com'].some(host => href.includes(host))) return value;
         const requested = address(value);
         const file = files.get(requested.url.pathname);
         if (requested.type === 'unknown' && !file) return value;
@@ -418,11 +417,31 @@
                 console.warn('原画不可用，已切换至播放器选择的清晰度');
                 const showNotice = () => {
                     const notice = document.createElement('div');
-                    notice.setAttribute('role', 'status');
                     notice.textContent = '原画不可用，已恢复播放器所选清晰度';
-                    notice.style.cssText = 'position: fixed; top: 24px; right: 24px; z-index: 2147483647; max-width: calc(100vw - 48px); box-sizing: border-box; padding: 14px 20px; border-radius: 4px; background: #323232; color: #fff; box-shadow: 0 3px 8px #0006; font-size: 14px;';
+                    notice.className = 'newtab-cdn-notice';
+                    const style = document.createElement('style');
+                    style.textContent = `
+                        .newtab-cdn-notice {
+                            position: fixed;
+                            top: 24px;
+                            right: 24px;
+                            z-index: 2147483647;
+                            max-width: calc(100vw - 48px);
+                            box-sizing: border-box;
+                            padding: 14px 20px;
+                            border-radius: 4px;
+                            background: #323232;
+                            color: #fff;
+                            box-shadow: 0 3px 8px #0006;
+                            font-size: 14px;
+                        }
+                    `;
+                    document.head.appendChild(style);
                     document.body.appendChild(notice);
-                    setTimeout(() => notice.remove(), 6000);
+                    setTimeout(() => {
+                        notice.remove();
+                        style.remove();
+                    }, 6000);
                 };
                 if (document.body) showNotice();
                 else document.addEventListener('DOMContentLoaded', showNotice, { once: true });
