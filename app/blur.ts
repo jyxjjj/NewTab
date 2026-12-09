@@ -1,15 +1,13 @@
 export default function blurElements() {
-    const page = window as Window & { blurStatus?: boolean };
     document.dispatchEvent(new Event('newtab-blur-exit'));
 
-    if (page.blurStatus) {
+    const existingStyle = document.getElementById('newtab-blur-style');
+    if (existingStyle) {
         document.querySelectorAll('.newtab-blurred').forEach(element => element.classList.remove('newtab-blurred'));
-        document.getElementById('newtab-blur-style')?.remove();
-        page.blurStatus = false;
+        existingStyle.remove();
         return;
     }
 
-    page.blurStatus = true;
     const controller = new AbortController();
     const options = { signal: controller.signal };
     const style = document.createElement('style');
