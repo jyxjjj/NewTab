@@ -88,7 +88,7 @@ export default function HttpAuth() {
                 <Stack component='form' noValidate onSubmit={save} spacing={3}>
                     <Stack direction='row' sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                         <Typography variant='h5' component='h1'>网站凭据</Typography>
-                        <ChangeThemeButton aria-label='切换主题' />
+                        <ChangeThemeButton />
                     </Stack>
                     <Typography variant='body2'>
                         请输入完整主机名（可带端口）或 HTTPS 网址。<br />
@@ -119,9 +119,15 @@ export default function HttpAuth() {
                                 onInput={event => (event.target as HTMLInputElement).setCustomValidity('')}
                             />
                             <TextField required fullWidth name='login' label='账号' defaultValue={item.login} />
-                            <TextField required fullWidth name='pass' label='密码' type={showPasswords ? 'text' : 'password'} defaultValue={item.password} />
+                            <TextField
+                                required
+                                fullWidth
+                                name='pass'
+                                label='密码'
+                                type={showPasswords ? 'text' : 'password'}
+                                defaultValue={item.password}
+                            />
                             <IconButton
-                                aria-label='删除凭据'
                                 onClick={() => setCredentials(items => items.filter(row => row.id !== item.id))}
                             >
                                 <DeleteIcon />

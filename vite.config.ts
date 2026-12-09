@@ -17,8 +17,8 @@ export default defineConfig({
         rolldownOptions: {
             input: [
                 './app/newtab.html',
-                './app/options.html',
                 './app/popup.html',
+                './app/auth.html',
             ],
             output: {
                 hashCharacters: 'hex',

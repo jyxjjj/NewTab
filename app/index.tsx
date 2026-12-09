@@ -16,7 +16,7 @@ import Popup from './Pages/Popup';
 let Page = Home;
 if (window.location.pathname === '/popup.html') {
     Page = Popup;
-} else if (window.location.pathname === '/options.html') {
+} else if (window.location.pathname === '/auth.html') {
     Page = HttpAuth;
 }
 

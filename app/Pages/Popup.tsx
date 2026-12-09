@@ -4,7 +4,7 @@ import blurElements from '../blur';
 
 export default function Popup() {
     function handleOpenHttpAuth() {
-        chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
+        chrome.tabs.create({ url: chrome.runtime.getURL('auth.html') });
         window.close();
     }
 
