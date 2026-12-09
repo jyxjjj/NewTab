@@ -89,7 +89,7 @@
     }
 
     const playurl = /\/\/api\.bilibili\.com\/(?:x\/player\/(?:wbi\/)?playurl|pgc\/player\/web\/(?:v2\/)?playurl|pugv\/player\/web\/playurl)(?:[#/?]|$)/;
-    const p2p = /^[^.]*302|302ppio|302kodo|\.mcdn\.bilivideo|szbdyd\.com|\.nexusedgeio\.com|\.ahdohpiechei\.com|\.mountaintoys\.cn|\.bvmlt\.top|upos-sz-mirror14b\.bilivideo\.com/;
+    const p2p = /^[^.]*302|302ppio|302kodo|\.mcdn\.bilivideo|szbdyd\.com|\.nexusedgeio\.com|\.ahdohpiechei\.com|\.mountaintoys\.cn|\.bvmlt\.top|yirujs\.com|upos-sz-mirror14b\.bilivideo\.com/;
     const files = cache(400);
     const videos = cache(32);
     const exclusions = cache(256);
