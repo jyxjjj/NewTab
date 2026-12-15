@@ -1,6 +1,6 @@
 /*!
-fake-indexeddb 6.2.6 by Jeremy Scheff (dumbmatter)
-https://github.com/dumbmatter/fakeIndexedDB/tree/e4b7e016cf218f429db4819b0ff9a04741f15a25
+fake-indexeddb 6.2.9 by Jeremy Scheff (dumbmatter)
+https://github.com/dumbmatter/fakeIndexedDB/tree/340d71d37810912674b1d9e5d59d6a7f28a16308
 Browser adaptation: use scheduler.postTask or setTimeout for task scheduling
 
 Apache License
@@ -1360,14 +1360,12 @@ APPENDIX: How to apply the Apache License to your work
 			for (const record of deletedRecords) this.records.delete(record);
 			return deletedRecords;
 		}
-		deleteByValue(key) {
-			const range = key instanceof FDBKeyRange ? key : FDBKeyRange.only(key);
-			const deletedRecords = [];
-			for (const record of this.records.getAllRecords()) if (range.includes(record.value)) {
-				this.records.delete(record);
-				deletedRecords.push(record);
-			}
-			return deletedRecords;
+		deleteByKeyAndValue(key, value) {
+			const record = this.records.get({
+				key,
+				value
+			});
+			if (record !== void 0 && cmpKeys(record.value, value) === 0) this.records.delete(record);
 		}
 		clear() {
 			const deletedRecords = [...this.records.getAllRecords()];
@@ -1456,41 +1454,51 @@ APPENDIX: How to apply the Apache License to your work
 			}
 			return records;
 		}
-		storeRecord(newRecord) {
+		getIndexKey(value) {
 			let indexKey;
 			try {
-				indexKey = extractKey(this.keyPath, newRecord.value).key;
+				indexKey = extractKey(this.keyPath, value).key;
 			} catch (err) {
 				if (err.name === "DataError") return;
 				throw err;
 			}
 			if (!this.multiEntry || !Array.isArray(indexKey)) try {
-				valueToKey(indexKey);
+				return valueToKey(indexKey);
 			} catch (e) {
 				return;
 			}
-			else {
-				const keep = [];
-				for (const part of indexKey) if (keep.indexOf(part) < 0) try {
-					keep.push(valueToKey(part));
-				} catch (err) {}
-				indexKey = keep;
-			}
+			const keep = [];
+			for (const part of indexKey) if (keep.indexOf(part) < 0) try {
+				keep.push(valueToKey(part));
+			} catch (err) {}
+			return keep;
+		}
+		storeRecord(newRecord) {
+			const indexKey = this.getIndexKey(newRecord.value);
+			if (indexKey === void 0) return;
 			if (!this.multiEntry || !Array.isArray(indexKey)) {
 				if (this.unique) {
 					if (this.records.get(indexKey)) throw new ConstraintError();
 				}
-			} else if (this.unique) {
-				for (const individualIndexKey of indexKey) if (this.records.get(individualIndexKey)) throw new ConstraintError();
+				this.records.put({
+					key: indexKey,
+					value: newRecord.key
+				});
+			} else {
+				if (this.unique) {
+					for (const individualIndexKey of indexKey) if (this.records.get(individualIndexKey)) throw new ConstraintError();
+				}
+				for (const individualIndexKey of indexKey) this.records.put({
+					key: individualIndexKey,
+					value: newRecord.key
+				});
 			}
-			if (!this.multiEntry || !Array.isArray(indexKey)) this.records.put({
-				key: indexKey,
-				value: newRecord.key
-			});
-			else for (const individualIndexKey of indexKey) this.records.put({
-				key: individualIndexKey,
-				value: newRecord.key
-			});
+		}
+		deleteRecord(record) {
+			const indexKey = this.getIndexKey(record.value);
+			if (indexKey === void 0) return;
+			if (!this.multiEntry || !Array.isArray(indexKey)) this.records.deleteByKeyAndValue(indexKey, record.key);
+			else for (const individualIndexKey of indexKey) this.records.deleteByKeyAndValue(individualIndexKey, record.key);
 		}
 		initialize(transaction) {
 			if (this.initialized) throw new Error("Index already initialized");
@@ -2006,7 +2014,6 @@ APPENDIX: How to apply the Apache License to your work
 				const { transactions } = this.db._rawDatabase;
 				const idx = transactions.indexOf(this);
 				if (idx !== -1) transactions.splice(idx, 1);
-				else throw new Error("should have been able to remove transaction");
 			});
 		}
 		commit() {
@@ -2082,7 +2089,7 @@ APPENDIX: How to apply the Apache License to your work
 		storeRecord(newRecord, noOverwrite, rollbackLog) {
 			if (this.keyPath !== null) {
 				const key = extractKey(this.keyPath, newRecord.value).key;
-				if (key !== void 0) newRecord.key = key;
+				if (key !== void 0) newRecord.key = valueToKey(key);
 			}
 			const rollbackLogForThisOperation = [];
 			if (this.keyGenerator !== null && newRecord.key === void 0) {
@@ -2136,7 +2143,7 @@ APPENDIX: How to apply the Apache License to your work
 			};
 			rollbackLogForThisOperation.push(rollbackStoreRecord);
 			if (rollbackLog) rollbackLog.push(rollbackStoreRecord);
-			if (existingRecord) for (const rawIndex of this.rawIndexes.values()) rawIndex.records.deleteByValue(newRecord.key);
+			if (existingRecord) for (const rawIndex of this.rawIndexes.values()) rawIndex.deleteRecord(existingRecord);
 			try {
 				for (const rawIndex of this.rawIndexes.values()) if (rawIndex.initialized) rawIndex.storeRecord(newRecord);
 			} catch (err) {
@@ -2150,7 +2157,7 @@ APPENDIX: How to apply the Apache License to your work
 			if (rollbackLog) for (const record of deletedRecords) rollbackLog.push(() => {
 				this.storeRecord(record, true);
 			});
-			for (const rawIndex of this.rawIndexes.values()) rawIndex.records.deleteByValue(key);
+			for (const rawIndex of this.rawIndexes.values()) for (const record of deletedRecords) rawIndex.deleteRecord(record);
 		}
 		clear(rollbackLog) {
 			const deletedRecords = this.records.clear();
@@ -2264,17 +2271,21 @@ APPENDIX: How to apply the Apache License to your work
 			transaction._objectStoresCache.delete(name);
 		}
 		transaction(storeNames, mode, options) {
+			const scope = typeof storeNames === "object" && storeNames !== null && storeNames[Symbol.iterator] != null ? Array.from(storeNames, (storeName) => `${storeName}`) : [`${storeNames}`];
 			mode = mode !== void 0 ? mode : "readonly";
 			if (mode !== "readonly" && mode !== "readwrite" && mode !== "versionchange") throw new TypeError("Invalid mode: " + mode);
 			if (this._rawDatabase.transactions.some((transaction) => {
 				return transaction._state === "active" && transaction.mode === "versionchange" && transaction.db === this;
 			})) throw new InvalidStateError();
 			if (this._closePending) throw new InvalidStateError();
-			if (!Array.isArray(storeNames)) storeNames = [storeNames];
-			if (storeNames.length === 0 && mode !== "versionchange") throw new InvalidAccessError();
-			for (const storeName of storeNames) if (!this.objectStoreNames.contains(storeName)) throw new NotFoundError("No objectStore named " + storeName + " in this database");
+			for (const storeName of scope) if (!this.objectStoreNames.contains(storeName)) throw new NotFoundError("No objectStore named " + storeName + " in this database");
+			if (scope.length === 0) throw new InvalidAccessError();
+			if (mode !== "readonly" && mode !== "readwrite") throw new TypeError("Invalid mode: " + mode);
 			const durability = options?.durability ?? "default";
 			if (durability !== "default" && durability !== "strict" && durability !== "relaxed") throw new TypeError(`'${durability}' (value of 'durability' member of IDBTransactionOptions) is not a valid value for enumeration IDBTransactionDurability`);
+			return this._createTransaction(scope, mode, durability);
+		}
+		_createTransaction(storeNames, mode, durability) {
 			const tx = new FDBTransaction(storeNames, mode, durability, this);
 			this._rawDatabase.transactions.push(tx);
 			this._rawDatabase.processTransactions();
@@ -2436,7 +2447,7 @@ APPENDIX: How to apply the Apache License to your work
 				}
 				connection._rawDatabase.version = version;
 				connection.version = version;
-				const transaction = connection.transaction(Array.from(connection.objectStoreNames), "versionchange");
+				const transaction = connection._createTransaction(Array.from(connection.objectStoreNames), "versionchange", "default");
 				transaction._openRequest = request;
 				request.result = connection;
 				request.readyState = "done";

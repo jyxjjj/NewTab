@@ -68,7 +68,6 @@
     for (const key of Object.keys(originalStorage)) {
         if (storagePattern.test(key)) originalStorage.removeItem(key);
     }
-    const keys = Object.keys(originalStorage);
     const storage = {
         getItem(key) {
             key = String(key);
@@ -76,7 +75,6 @@
         },
         setItem(key, value) {
             key = String(key);
-            keys.push(key);
             if (storagePattern.test(key)) {
                 originalStorage.removeItem(key);
                 store.set(key, String(value));
@@ -84,17 +82,23 @@
         },
         removeItem(key) {
             key = String(key);
-            const index = keys.indexOf(key);
-            if (index > -1) keys.splice(index, 1);
             if (storagePattern.test(key)) store.delete(key);
             else originalStorage.removeItem(key);
         },
         clear() {
             store.clear();
             originalStorage.clear();
-            keys.length = 0;
         },
-        key(index) { return keys[keys.length - index - 1] ?? null; },
+        key(index) {
+            const persisted = originalStorage.length;
+            if (index < persisted) return originalStorage.key(index);
+            let offset = index - persisted;
+            for (const key of store.keys()) {
+                if (offset === 0) return key;
+                offset--;
+            }
+            return null;
+        },
         get length() { return originalStorage.length + store.size; }
     };
     Object.defineProperty(window, 'localStorage', { get() { return storage; }, set() { }, enumerable: true, configurable: false });

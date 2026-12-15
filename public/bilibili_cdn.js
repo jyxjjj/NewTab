@@ -99,20 +99,22 @@
     const cdnHosts = new Set();
     const seedHosts = [
         'upos-sz-mirrorali.bilivideo.com',
-        'upos-sz-mirrorhw.bilivideo.com',
         'upos-sz-mirrorbos.bilivideo.com',
         'upos-sz-mirror08c.bilivideo.com',
         'upos-sz-mirrorbd.bilivideo.com',
         'upos-sz-mirrorcos.bilivideo.com',
         'upos-sz-mirrorcoso1.bilivideo.com',
         'upos-sz-mirrorcosb.bilivideo.com',
+        'upos-sz-staticcos-cmask.bilivideo.com',
         'upos-sz-mirrorcosov.bilivideo.com',
         'upos-sz-mirroraliov.bilivideo.com',
         'upos-sz-estgoss.bilivideo.com',
         'cn-hk-eq-01-01.bilivideo.com',
-        'cn-hk-eq-01-03.bilivideo.com'
+        'cn-hk-eq-01-03.bilivideo.com',
+        'cn-hk-eq-01-09.bilivideo.com',
+        'cn-hk-eq-01-13.bilivideo.com'
     ];
-    const mirror = /^https?:\/\/(?:upos-\w+-(?!302)\w+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)\/upgcxcode/;
+    const mirror = /^https?:\/\/(?:upos-\w+-(?!302)[\w-]+|(?:upos|proxy)-tf-[^/]+)\.(?:bilivideo|akamaized)\.(?:com|net)\/upgcxcode/;
     const proxy = /^https?:\/\/(?:(?:\d{1,3}\.){3}\d{1,3}|[^/]+\.mcdn\.bilivideo\.(?:com|cn|net))(?::\d{1,5})?\/v\d\/resource/;
     let lastSuccess = -Infinity;
 
@@ -124,12 +126,12 @@
     function address(value) {
         const url = new URL(value, location.href);
         let type = 'unknown';
-        if (url.href.includes('/upgcxcode/')) {
+        if (proxy.test(url.href)) {
+            type = 'proxy';
+        } else if (url.href.includes('/upgcxcode/')) {
             if (p2p.test(url.hostname) || (mirror.test(url.href) && url.searchParams.get('os') === 'mcdn')) type = 'p2p';
             else if (mirror.test(url.href)) type = 'mirror';
             else type = 'bcache';
-        } else if (proxy.test(url.href)) {
-            type = 'proxy';
         } else if (url.href.includes('szbdyd.com')) {
             type = 'source';
         }
@@ -144,13 +146,7 @@
         return hosts.get(hostname);
     }
 
-    function replaceP2PUrl(value) {
-        const href = String(value);
-        if (href.startsWith('data:') || href.startsWith('blob:') || ['bilibili.com', 'hdslb.com', 'bvc.bilivideo.com', 'bvc-drm.bilivideo.com'].some(host => href.includes(host))) return value;
-        const requested = address(value);
-        const file = files.get(requested.url.pathname);
-        if (requested.type === 'unknown' && !file) return value;
-        if (!file && ['mirror', 'bcache'].includes(requested.type)) cdnHosts.add(requested.url.hostname);
+    function mediaCandidates(requested, file) {
         const listed = [requested, ...(file?.addresses || [])];
         const candidates = new Map();
         const names = new Set();
@@ -173,7 +169,7 @@
                 tier: isP2P ? 6 : /^(?:upos|proxy)-tf-/.test(item.url.hostname) ? 5 : item.type === 'bcache' ? 1 : 0,
                 p2p: isP2P
             });
-            if (item.url.pathname.includes('/upgcxcode/') && !item.url.hostname.endsWith('.akamaized.net') && !moved.has(key)) {
+            if (item.url.pathname.startsWith('/upgcxcode/') && !item.url.hostname.endsWith('.akamaized.net') && !moved.has(key)) {
                 moved.add(key);
                 for (const name of usableNames) {
                     const isMirror = mirror.test(`https://${name}/upgcxcode/`);
@@ -202,20 +198,41 @@
                 acceptable.push({ ...address(proxy.href), deadline: item.deadline, tier: 5, p2p: false });
             }
         }
-        const now = performance.now();
-        const usable = acceptable.filter(item =>
-            (!item.deadline || item.deadline > Date.now() / 1000 + 60) &&
-            (exclusions.get(file?.key)?.get(item.url.hostname) || 0) <= now);
+        return acceptable;
+    }
+
+    function isCandidateUsable(item, file, now, nowSec) {
+        const excluded = exclusions.get(file?.key);
+        return (!item.deadline || item.deadline > nowSec + 60) &&
+            (excluded?.get(item.url.hostname) || 0) <= now &&
+            (excluded?.get(item.url.href) || 0) <= now;
+    }
+
+    function defaultCandidate(candidates, file, now) {
+        const nowSec = Date.now() / 1000;
+        const usable = candidates.filter(item => isCandidateUsable(item, file, now, nowSec));
         const available = usable.filter(item => hostState(item.url.hostname).cooldown <= now);
-        const current = available.find(item => item.url.hostname === requested.url.hostname &&
-            item.url.pathname + item.url.search === requested.url.pathname + requested.url.search);
-        if (current) return current.url.href;
         const options = available.length ? available : usable;
         const tier = Math.min(...options.map(item => item.tier));
         const best = options.filter(item => item.tier === tier);
-        const original = acceptable.find(item => item.url.hostname === requested.url.hostname &&
+        return best.length ? best[Math.floor(Math.random() * best.length)] : null;
+    }
+
+    function replaceP2PUrl(value) {
+        const href = String(value);
+        if (isKnownNonVideoUrl(href)) return value;
+        const requested = address(value);
+        const file = files.get(requested.url.pathname);
+        if (requested.type === 'unknown' && !file) return value;
+        if (!file && ['mirror', 'bcache'].includes(requested.type)) cdnHosts.add(requested.url.hostname);
+        const candidates = mediaCandidates(requested, file);
+        const original = candidates.find(item => item.url.hostname === requested.url.hostname &&
             item.url.pathname + item.url.search === requested.url.pathname + requested.url.search);
-        return best.length ? best[Math.floor(Math.random() * best.length)].url.href : original?.url.href ?? value;
+        const now = performance.now();
+        const keep = original && isCandidateUsable(original, file, now, Date.now() / 1000) &&
+            hostState(original.url.hostname).cooldown <= now;
+        const chosen = keep ? original : defaultCandidate(candidates, file, now) ?? original;
+        return chosen?.url.href ?? value;
     }
 
     function readPlayinfo(obj) {
@@ -299,11 +316,7 @@
     }
 
     function byteRange(value) {
-        const match = typeof value === 'string' ? /^(\d+)-(\d+)$/.exec(value.trim()) : null;
-        if (!match) return null;
-        const start = Number(match[1]);
-        const end = Number(match[2]);
-        return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end ? { start, end } : null;
+        return typeof value === 'string' ? toByteRange(/^(\d+)-(\d+)$/.exec(value.trim())) : null;
     }
 
     function exclude(file, hostname, until) {
@@ -333,7 +346,7 @@
             return;
         }
         if ([401, 403].includes(status)) {
-            exclude(file, hostname, now + 60000);
+            exclude(file, item.url.href, now + 60000);
             return;
         }
         if (!status && now - lastSuccess > 3000) return;
@@ -402,6 +415,64 @@
         }
     ];
     const afterFetch = [
+        async (response, fetchArgs, $fetch) => {
+            if (!response.redirected) {
+                return response;
+            }
+            const inputUrl = requestUrl(fetchArgs[0]);
+            if (!inputUrl || isKnownNonVideoUrl(inputUrl)) {
+                return response;
+            }
+            let requested;
+            try {
+                const href = inputUrl.startsWith('//') ? 'https:' + inputUrl : inputUrl;
+                requested = address(href);
+            }
+            catch {
+                return response;
+            }
+            const file = files.get(requested.url.pathname) ?? null;
+            if (file === null && requested.type === 'unknown') {
+                return response;
+            }
+            let currentResponse = response;
+            let currentAddress = requested;
+            const tried = new Set([requested.url.hostname]);
+            let candidates = null;
+            for (let attempt = 0; attempt < MAX_REDIRECT_RETRIES; attempt++) {
+                if (!isP2PRedirect(currentResponse)) {
+                    return currentResponse;
+                }
+                currentResponse.body?.cancel().catch(noop);
+                if (file !== null) {
+                    recordOutcome(currentAddress.url.href, currentResponse.status, 0, true);
+                }
+                console.warn('[player-interceptor] P2P redirect detected in fetch, retrying on another host', {
+                    from: currentAddress.url.hostname,
+                    to: currentResponse.url
+                });
+                candidates ??= mediaCandidates(requested, file);
+                const next = defaultCandidate(candidates.filter(candidate => !tried.has(candidate.url.hostname)), file, performance.now());
+                if (next === null) {
+                    break;
+                }
+                tried.add(next.url.hostname);
+                currentAddress = next;
+                const input = fetchArgs[0];
+                const nextInput = (typeof input === 'string' || 'href' in input)
+                    ? next.url.href
+                    : new Request(next.url.href, input);
+                currentResponse = await $fetch(nextInput, fetchArgs[1]);
+            }
+            if (isP2PRedirect(currentResponse)) {
+                currentResponse.body?.cancel().catch(noop);
+                if (file !== null) {
+                    recordOutcome(currentAddress.url.href, currentResponse.status, 0, true);
+                }
+                throw new window.TypeError('Failed to fetch');
+            }
+            return currentResponse;
+        },
         (response, args) => {
             const url = response.url || requestUrl(args[0]);
             if (url && playurl.test(url)) response.clone().json().then(readPlayinfo).catch(e => console.error(e));
@@ -510,8 +581,6 @@
             src.set.call(this, url);
         }
     });
-    const requests = new WeakMap();
-    const blocked = new WeakSet();
     const beforeOpen = [
         args => {
             const url = typeof args[1] === 'string' ? args[1] : args[1].href;
@@ -536,82 +605,558 @@
             return response;
         }
     ];
+    const noop = () => { };
+    const MAX_REDIRECT_RETRIES = 4;
+    const xhrHooks = {
+        open: beforeOpen,
+        response: afterResponse,
+        send: [ctx => {
+            const request = toMediaXhrRequest(ctx);
+            return request?.requested ? serveDirect(request, request.requested, originalFetch) : null;
+        }]
+    };
+    function isKnownNonVideoUrl(href) {
+        return href.startsWith('data:') || href.startsWith('blob:') ||
+            ['bilibili.com', 'hdslb.com', 'bvc.bilivideo.com', 'bvc-drm.bilivideo.com'].some(host => href.includes(host));
+    }
+    function isP2PRedirect(response) {
+        if (response.type === 'opaqueredirect'
+            || response.status === 301
+            || response.status === 302
+            || response.status === 303
+            || response.status === 307
+            || response.status === 308) {
+            return true;
+        }
+        if (!response.redirected) {
+            return false;
+        }
+        try {
+            return p2p.test(new URL(response.url).hostname);
+        }
+        catch {
+            return false;
+        }
+    }
+    const rangeHeaderRegex = /^bytes=(\d+)-(\d+)$/i;
+    function parseRangeHeader(value) {
+        return toByteRange(rangeHeaderRegex.exec(value.trim()));
+    }
+    function toByteRange(match) {
+        if (match === null) {
+            return null;
+        }
+        const start = Number(match[1]);
+        const end = Number(match[2]);
+        return Number.isSafeInteger(start) && Number.isSafeInteger(end) && start <= end ? { start, end } : null;
+    }
+    function toMediaXhrRequest(ctx) {
+        if (ctx.method !== 'GET'
+            || !ctx.async
+            || ctx.responseType !== 'arraybuffer'
+            || ctx.body != null
+            || ctx.hasUrlCredentials
+            || ctx.withCredentials) {
+            return null;
+        }
+        const { url } = ctx;
+        if ((!url.startsWith('https:') && !url.startsWith('http:')) || isKnownNonVideoUrl(url)) {
+            return null;
+        }
+        let range = null;
+        for (let i = 0, len = ctx.headers.length; i < len; i++) {
+            const [name, value] = ctx.headers[i];
+            if (name === 'range') {
+                if (range !== null) {
+                    return null;
+                }
+                range = parseRangeHeader(value);
+                if (range === null) {
+                    return null;
+                }
+            }
+            else if (name !== 'accept') {
+                return null;
+            }
+        }
+        let requested;
+        try {
+            requested = address(url);
+        }
+        catch {
+            return null;
+        }
+        const file = files.get(requested.url.pathname) ?? null;
+        if (file === null && requested.type === 'unknown') {
+            return null;
+        }
+        const candidates = mediaCandidates(requested, file);
+        return { ctx, range, file, candidates, requested: candidates.find(item => item.url.href === requested.url.href) ?? null };
+    }
+    function serveDirect(request, initial, nativeFetch) {
+        return (sink) => {
+            void (async () => {
+                const headers = new Headers();
+                for (let i = 0, len = request.ctx.headers.length; i < len; i++) {
+                    const [name, value] = request.ctx.headers[i];
+                    headers.append(name, value);
+                }
+                const tried = new Set();
+                let current = initial;
+                let response = null;
+                let started = 0;
+                for (let attempt = 0; current !== null && attempt <= MAX_REDIRECT_RETRIES; attempt++) {
+                    if (!sink.inFlight) {
+                        return;
+                    }
+                    tried.add(current.url.hostname);
+                    started = performance.now();
+                    let res;
+                    try {
+                        res = await nativeFetch(current.url.href, {
+                            method: 'GET',
+                            headers,
+                            mode: 'cors',
+                            credentials: 'same-origin',
+                            cache: 'default',
+                            redirect: current.url.hostname.endsWith('.akamaized.net') ? 'follow' : 'manual',
+                            referrerPolicy: 'strict-origin-when-cross-origin',
+                            signal: sink.signal
+                        });
+                    }
+                    catch {
+                        if (!sink.signal.aborted) recordOutcome(current.url.href, 0, performance.now() - started);
+                        sink.error();
+                        return;
+                    }
+                    if (!isP2PRedirect(res)) {
+                        response = res;
+                        break;
+                    }
+                    res.body?.cancel().catch(noop);
+                    if (request.file !== null) {
+                        recordOutcome(current.url.href, res.status, 0, true);
+                    }
+                    console.warn('[player-interceptor] P2P redirect detected in XHR, retrying on another host', {
+                        from: current.url.hostname,
+                        to: res.type === 'opaqueredirect' ? 'opaqueredirect' : res.url
+                    });
+                    current = defaultCandidate(request.candidates.filter(candidate => !tried.has(candidate.url.hostname)), request.file, performance.now());
+                }
+                if (response === null) {
+                    sink.error();
+                    return;
+                }
+                const responseHeaders = [];
+                response.headers.forEach((value, name) => {
+                    responseHeaders.push([name, value]);
+                });
+                sink.headersReceived(response.status, responseHeaders, response.statusText);
+                if (!sink.inFlight) {
+                    response.body?.cancel().catch(noop);
+                    return;
+                }
+                if (!response.body) {
+                    recordOutcome(current.url.href, response.status, performance.now() - started);
+                    sink.done(new window.ArrayBuffer(0));
+                    return;
+                }
+                const rawLength = response.headers.get('content-length');
+                const parsedLength = rawLength === null || rawLength.trim() === '' ? Number.NaN : Number(rawLength);
+                const knownTotal = Number.isSafeInteger(parsedLength) && parsedLength >= 0 ? parsedLength : null;
+                const chunks = [];
+                let loaded = 0;
+                const reader = response.body.getReader();
+                try {
+                    for (;;) {
+                        const { done, value } = await reader.read();
+                        if (done) {
+                            break;
+                        }
+                        chunks.push(value);
+                        loaded += value.byteLength;
+                        sink.progress(loaded, knownTotal === null ? loaded : Math.max(knownTotal, loaded));
+                    }
+                }
+                catch {
+                    if (!sink.signal.aborted) recordOutcome(current.url.href, 0, performance.now() - started);
+                    sink.error();
+                    return;
+                }
+                finally {
+                    reader.releaseLock();
+                }
+                if (sink.ended) {
+                    return;
+                }
+                recordOutcome(current.url.href, response.status, performance.now() - started);
+                const buffer = new window.ArrayBuffer(loaded);
+                const bytes = new window.Uint8Array(buffer);
+                let offset = 0;
+                for (let i = 0, len = chunks.length; i < len; i++) {
+                    bytes.set(chunks[i], offset);
+                    offset += chunks[i].byteLength;
+                }
+                sink.done(buffer);
+            })();
+        };
+    }
     const NativeXMLHttpRequest = window.XMLHttpRequest;
+    const { dispatchEvent: nativeDispatchEvent } = window.EventTarget.prototype;
+    const states = new WeakMap();
+    const blocked = new WeakSet();
+    class SyntheticXhrSink {
+        xhr;
+        state;
+        readyState = 1;
+        status = 0;
+        statusText = '';
+        headers = new Map();
+        body = null;
+        ended = false;
+        committed = false;
+        lastProgressAt = -Infinity;
+        timer = null;
+        controller = new AbortController();
+        signal = this.controller.signal;
+        constructor(xhr, state) {
+            this.xhr = xhr;
+            this.state = state;
+        }
+        get inFlight() {
+            return !this.ended && this.readyState !== 4;
+        }
+        start(responder) {
+            if (!this.emitProgress('loadstart', false, 0, 0))
+                return;
+            const { timeout } = this.xhr;
+            if (timeout > 0) {
+                this.timer = setTimeout(() => {
+                    this.timer = null;
+                    if (this.inFlight)
+                        this.fail('timeout', 'XMLHttpRequest timed out', 'TimeoutError');
+                }, timeout);
+            }
+            Promise.resolve()
+                .then(() => {
+                    if (this.ended) return;
+                    try {
+                        responder(this);
+                    } catch (e) {
+                        console.error('XMLHttpRequest responder failed', e, { url: this.state.url });
+                        this.error();
+                    }
+                })
+                .finally(noop);
+        }
+        headersReceived(status, headers, statusText = '') {
+            if (!this.inFlight || this.committed)
+                return;
+            this.committed = true;
+            this.status = status;
+            this.statusText = statusText;
+            this.headers = new Map(headers.map(([name, value]) => [name.toLowerCase(), value]));
+            this.readyState = 2;
+            this.emit('readystatechange');
+        }
+        progress(loaded, total) {
+            if (!this.inFlight || !this.committed)
+                return;
+            const now = performance.now();
+            if (now - this.lastProgressAt < 50)
+                return;
+            this.lastProgressAt = now;
+            this.readyState = 3;
+            if (this.emit('readystatechange'))
+                this.emitProgress('progress', true, loaded, total);
+        }
+        done(body) {
+            if (!this.inFlight || !this.committed)
+                return;
+            this.clearTimer();
+            if (this.readyState === 2) {
+                this.readyState = 3;
+                if (!this.emit('readystatechange'))
+                    return;
+            }
+            const length = body.byteLength;
+            this.body = body;
+            this.readyState = 4;
+            if (this.emitProgress('progress', true, length, length)
+                && this.emit('readystatechange')
+                && this.emitProgress('load', true, length, length)) {
+                this.emitProgress('loadend', true, length, length);
+            }
+            this.ended = true;
+        }
+        error() {
+            if (this.inFlight)
+                this.fail('error', 'XMLHttpRequest failed', 'NetworkError');
+        }
+        abort() {
+            if (this.inFlight) {
+                this.fail('abort', 'The user aborted a request.', 'AbortError');
+            }
+            if (this.readyState === 4) {
+                this.readyState = 0;
+                this.status = 0;
+                this.statusText = '';
+                this.headers.clear();
+                this.body = null;
+            }
+        }
+        terminate() {
+            this.ended = true;
+            this.clearTimer();
+            this.controller.abort(new window.DOMException('XMLHttpRequest re-opened', 'AbortError'));
+        }
+        fail(type, message, name) {
+            this.controller.abort(new window.DOMException(message, name));
+            this.clearTimer();
+            this.readyState = 4;
+            this.status = 0;
+            this.statusText = '';
+            this.headers.clear();
+            this.body = null;
+            if (this.emit('readystatechange') && this.emitProgress(type, false, 0, 0)) {
+                this.emitProgress('loadend', false, 0, 0);
+            }
+            this.ended = true;
+        }
+        clearTimer() {
+            if (this.timer !== null) {
+                clearTimeout(this.timer);
+                this.timer = null;
+            }
+        }
+        emit(type) {
+            Reflect.apply(nativeDispatchEvent, this.xhr, [new window.Event(type)]);
+            return !this.ended;
+        }
+        emitProgress(type, lengthComputable, loaded, total) {
+            Reflect.apply(nativeDispatchEvent, this.xhr, [new window.ProgressEvent(type, { lengthComputable, loaded, total })]);
+            return !this.ended;
+        }
+    }
     const PatchedXMLHttpRequest = class extends NativeXMLHttpRequest {
-        open(...args) {
+        open(...$args) {
             blocked.delete(this);
-            let xhrArgs = args;
-            for (const callback of beforeOpen) {
-                if (xhrArgs === null) break;
-                try { xhrArgs = callback(xhrArgs); }
-                catch (e) { console.error('Failed to replace XHR open arguments', e); }
+            const previous = states.get(this)?.fake ?? null;
+            let xhrArgs = $args;
+            for (const onXhrOpen of xhrHooks.open) {
+                try {
+                    if (xhrArgs === null) {
+                        break;
+                    }
+                    xhrArgs = onXhrOpen(xhrArgs, this);
+                }
+                catch (e) {
+                    console.error('Failed to replace P2P for XMLHttpRequest.prototype.open', e);
+                }
             }
             if (xhrArgs === null) {
-                requests.delete(this);
+                console.debug('XHR aborted', { $args });
+                previous?.terminate();
+                states.delete(this);
                 blocked.add(this);
                 return;
             }
             super.open(...xhrArgs);
-            requests.set(this, {
-                method: args[0],
-                originalUrl: args[1],
-                url: new URL(xhrArgs[1], location.href).href,
-                canceled: false,
+            previous?.terminate();
+            const [, finalUrl, asyncArg, username, password] = xhrArgs;
+            let absoluteUrl;
+            try {
+                absoluteUrl = new URL(finalUrl, window.location.href).href;
+            }
+            catch {
+                absoluteUrl = typeof finalUrl === 'string' ? finalUrl : finalUrl.href;
+            }
+            states.set(this, {
+                method: $args[0],
+                originalUrl: $args[1],
+                url: absoluteUrl,
+                async: xhrArgs.length < 3 || Boolean(asyncArg),
+                hasUrlCredentials: username != null || password != null,
+                headers: [],
                 nativeSent: false,
+                canceled: false,
+                fake: null,
                 response: null,
                 lastResponseLength: null
             });
+            if (previous && previous.readyState !== 1) {
+                Reflect.apply(nativeDispatchEvent, this, [new window.Event('readystatechange')]);
+            }
         }
         setRequestHeader(name, value) {
-            if (!blocked.has(this)) super.setRequestHeader(name, value);
+            if (blocked.has(this)) {
+                return;
+            }
+            const state = states.get(this);
+            if (state?.fake) {
+                throw invalidState('Failed to execute \'setRequestHeader\' on \'XMLHttpRequest\': The object\'s state must be OPENED.');
+            }
+            super.setRequestHeader(name, value);
+            state?.headers.push([name.toLowerCase(), value]);
         }
-        send(...args) {
-            if (blocked.has(this)) return;
-            const state = requests.get(this);
-            if (!state || state.nativeSent) return super.send(...args);
-            state.nativeSent = true;
-            const started = performance.now();
-            this.addEventListener('loadend', () => {
-                if (state !== requests.get(this) || state.canceled) return;
-                const redirected = this.responseURL && ['p2p', 'source', 'proxy'].includes(address(this.responseURL).type);
-                recordOutcome(state.url, this.status, performance.now() - started, redirected);
-            }, { once: true });
-            return super.send(...args);
+        send(body) {
+            if (blocked.has(this)) {
+                return;
+            }
+            const state = states.get(this);
+            if (!state) {
+                return super.send(body);
+            }
+            if (state.fake) {
+                throw invalidState('Failed to execute \'send\' on \'XMLHttpRequest\': The object\'s state must be OPENED.');
+            }
+            if (state.nativeSent) {
+                state.nativeSent = true;
+                return super.send(body);
+            }
+            const ctx = {
+                method: state.method.toUpperCase(),
+                url: state.url,
+                async: state.async,
+                hasUrlCredentials: state.hasUrlCredentials,
+                headers: state.headers,
+                body,
+                responseType: this.responseType,
+                withCredentials: this.withCredentials
+            };
+            let responder = null;
+            for (const onXhrSend of xhrHooks.send) {
+                try {
+                    responder = onXhrSend(ctx);
+                }
+                catch (e) {
+                    console.error('Failed to call onXhrSend', e);
+                    responder = null;
+                }
+                if (responder) {
+                    break;
+                }
+            }
+            if (responder && (ctx.responseType !== 'arraybuffer' || !ctx.async)) {
+                console.error('Only async arraybuffer XMLHttpRequest can be answered by a responder', { url: ctx.url });
+                responder = null;
+            }
+            if (!responder) {
+                state.nativeSent = true;
+                const started = performance.now();
+                this.addEventListener('loadend', () => {
+                    if (state !== states.get(this) || state.canceled)
+                        return;
+                    const redirected = this.responseURL && ['p2p', 'source', 'proxy'].includes(address(this.responseURL).type);
+                    recordOutcome(state.url, this.status, performance.now() - started, redirected);
+                }, { once: true });
+                return super.send(body);
+            }
+            state.fake = new SyntheticXhrSink(this, state);
+            state.fake.start(responder);
         }
         abort() {
-            const state = requests.get(this);
-            if (state) state.canceled = true;
-            return super.abort();
+            const state = states.get(this);
+            if (state)
+                state.canceled = true;
+            const fake = state?.fake;
+            if (fake) {
+                fake.abort();
+            }
+            else {
+                super.abort();
+            }
+        }
+        get readyState() {
+            return states.get(this)?.fake?.readyState ?? super.readyState;
+        }
+        get status() {
+            return states.get(this)?.fake?.status ?? super.status;
+        }
+        get statusText() {
+            return states.get(this)?.fake?.statusText ?? super.statusText;
+        }
+        get responseURL() {
+            const state = states.get(this);
+            if (!state?.fake) {
+                return super.responseURL;
+            }
+            return state.fake.status === 0 ? '' : state.url;
         }
         get response() {
-            const value = super.response;
-            const state = requests.get(this);
-            if (!state) return value;
-            const length = typeof value === 'string' ? value.length : null;
-            if (state.lastResponseLength !== length) {
+            const state = states.get(this);
+            if (state?.fake) {
+                return state.fake.readyState === 4 ? state.fake.body : null;
+            }
+            const originalResponse = super.response;
+            if (!state) {
+                return originalResponse;
+            }
+            const responseLength = typeof originalResponse === 'string'
+                ? originalResponse.length
+                : null;
+            if (state.lastResponseLength !== responseLength) {
                 state.response = null;
-                state.lastResponseLength = length;
+                state.lastResponseLength = responseLength;
             }
-            if (state.response !== null) return state.response;
-            let response = value;
-            for (const callback of afterResponse) {
-                try { response = callback(state.method, state.originalUrl, response, this); }
-                catch (e) { console.error('Failed to handle XHR response', e); }
+            if (state.response !== null) {
+                return state.response;
             }
-            state.response = response;
-            return response;
+            let finalResponse = originalResponse;
+            for (const onXhrResponse of xhrHooks.response) {
+                try {
+                    finalResponse = onXhrResponse(state.method, state.originalUrl, finalResponse, this);
+                }
+                catch (e) {
+                    console.error('Failed to call onXhrResponse', e);
+                }
+            }
+            state.response = finalResponse;
+            return finalResponse;
         }
         get responseText() {
-            const value = this.response;
-            return typeof value === 'string' ? value : super.responseText;
+            if (states.get(this)?.fake) {
+                return super.responseText;
+            }
+            const response = this.response;
+            return typeof response === 'string'
+                ? response
+                : super.responseText;
+        }
+        getResponseHeader(name) {
+            const fake = states.get(this)?.fake;
+            if (!fake) {
+                return super.getResponseHeader(name);
+            }
+            return fake.status === 0 ? null : fake.headers.get(name.toLowerCase()) ?? null;
+        }
+        getAllResponseHeaders() {
+            const fake = states.get(this)?.fake;
+            if (!fake) {
+                return super.getAllResponseHeaders();
+            }
+            if (fake.status === 0) {
+                return '';
+            }
+            return Array.from(fake.headers.keys()).sort().map(name => `${name}: ${fake.headers.get(name)}\r\n`).join('');
         }
     };
-    for (const key of ['open', 'setRequestHeader', 'send', 'abort', 'response', 'responseText']) {
+    const patchedKeys = Object.getOwnPropertyNames(PatchedXMLHttpRequest.prototype);
+    for (let i = 0, len = patchedKeys.length; i < len; i++) {
+        const key = patchedKeys[i];
+        if (key === 'constructor') {
+            continue;
+        }
         Object.defineProperty(PatchedXMLHttpRequest.prototype, key, { enumerable: true });
-    }
-    for (const key of ['open', 'setRequestHeader', 'send', 'abort']) {
-        disguise(PatchedXMLHttpRequest.prototype[key], NativeXMLHttpRequest.prototype[key]);
+        const value = Object.getOwnPropertyDescriptor(PatchedXMLHttpRequest.prototype, key)?.value;
+        const native = Object.getOwnPropertyDescriptor(NativeXMLHttpRequest.prototype, key)?.value;
+        if (typeof value === 'function' && typeof native === 'function') {
+            disguise(value, native);
+        }
     }
     disguise(PatchedXMLHttpRequest, NativeXMLHttpRequest);
+    function invalidState(message) {
+        return new window.DOMException(message, 'InvalidStateError');
+    }
     window.XMLHttpRequest = PatchedXMLHttpRequest;
 })();
